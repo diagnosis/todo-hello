@@ -13,7 +13,7 @@ import (
 )
 
 func main() {
-	cfg := config.Load()
+	cfg := config.Load("dev")
 	//store := repo.NewStore()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
