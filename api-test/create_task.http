@@ -1,0 +1,8 @@
+### Create Task
+POST http://localhost:8080/tasks
+Content-Type: application/json
+
+{
+  "title": "Learn Go",
+  "description": "Build a simple API"
+}

@@ -1,7 +1,9 @@
 package routes
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -10,7 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-func SetupRoutes(store *repo.Store) *chi.Mux {
+func SetupRoutes(store repo.TaskRepo) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, middleware.Logger)
 	r.Get("/healthz", HandleHealthCheck())
@@ -27,7 +29,7 @@ func HandleHealthCheck() http.HandlerFunc {
 		writeJSON(w, http.StatusOK, status)
 	}
 }
-func HandleCreate(store *repo.Store) http.HandlerFunc {
+func HandleCreate(store repo.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Title       string `json:"title"`
@@ -43,19 +45,26 @@ func HandleCreate(store *repo.Store) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "title is required")
 			return
 		}
-		created := store.Create(in.Title, in.Description)
+		created, err := store.Create(in.Title, in.Description)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "could not create task")
+			return
+		}
 		w.Header().Set("Location", "/tasks/"+strconv.FormatInt(created.ID, 10)) // nice REST touch
 		writeJSON(w, http.StatusCreated, created)
 
 	}
 }
-func HandleListTasks(store *repo.Store) http.HandlerFunc {
+func HandleListTasks(store repo.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// ?done=true|false (optional)
 		q := r.URL.Query().Get("done")
 		if q == "" {
-			// no filter => list all
-			writeJSON(w, http.StatusOK, map[string]any{"tasks": store.List(nil)})
+			list, err := store.List(nil)
+			if err != nil {
+				writeErr(w, http.StatusInternalServerError, "list failed")
+				return // <-- add this
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"tasks": list})
 			return
 		}
 
@@ -64,25 +73,34 @@ func HandleListTasks(store *repo.Store) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "done must be true or false")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": store.List(&want)})
+		list, err := store.List(&want)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "list failed")
+			return // <-- add this
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": list})
 	}
 }
-func HandleGet(store *repo.Store) http.HandlerFunc {
+func HandleGet(store repo.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "bad id")
 			return
 		}
-		task, ok := store.Get(id)
-		if !ok {
-			writeErr(w, http.StatusNotFound, "could not find the task")
+		t, err := store.Get(id)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeErr(w, http.StatusNotFound, "not found")
+			} else {
+				writeErr(w, http.StatusInternalServerError, "get failed")
+			}
 			return
 		}
-		writeJSON(w, http.StatusOK, task)
+		writeJSON(w, http.StatusOK, t)
 	}
 }
-func HandleUpdate(store *repo.Store) http.HandlerFunc {
+func HandleUpdate(store repo.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
@@ -100,23 +118,31 @@ func HandleUpdate(store *repo.Store) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "bad json")
 			return
 		}
-		updated, ok := store.Update(id, in.Title, in.Description, in.Done)
-		if !ok {
-			writeErr(w, http.StatusNotFound, "not found")
+		u, err := store.Update(id, in.Title, in.Description, in.Done)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeErr(w, http.StatusNotFound, "not found")
+			} else {
+				writeErr(w, http.StatusInternalServerError, "update failed")
+			}
 			return
 		}
-		writeJSON(w, http.StatusOK, updated)
+		writeJSON(w, http.StatusOK, u)
 	}
 }
-func HandleDelete(store *repo.Store) http.HandlerFunc {
+func HandleDelete(store repo.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, "bad id")
 			return
 		}
-		if ok := store.Delete(id); !ok {
-			writeErr(w, http.StatusNotFound, "not found")
+		if err := store.Delete(id); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				writeErr(w, http.StatusNotFound, "not found")
+			} else {
+				writeErr(w, http.StatusInternalServerError, "delete failed")
+			}
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
