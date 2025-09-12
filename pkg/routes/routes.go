@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/diagnosis/todo-hello/repo"
+	"github.com/diagnosis/todo-hello/repo/task"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 )
 
-func SetupRoutes(store repo.TaskRepo) *chi.Mux {
+func SetupRoutes(store task.TaskRepo) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer, middleware.Logger)
 	r.Get("/healthz", HandleHealthCheck())
@@ -29,7 +29,7 @@ func HandleHealthCheck() http.HandlerFunc {
 		writeJSON(w, http.StatusOK, status)
 	}
 }
-func HandleCreate(store repo.TaskRepo) http.HandlerFunc {
+func HandleCreate(store task.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Title       string `json:"title"`
@@ -55,7 +55,7 @@ func HandleCreate(store repo.TaskRepo) http.HandlerFunc {
 
 	}
 }
-func HandleListTasks(store repo.TaskRepo) http.HandlerFunc {
+func HandleListTasks(store task.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("done")
 		if q == "" {
@@ -81,7 +81,7 @@ func HandleListTasks(store repo.TaskRepo) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, map[string]any{"tasks": list})
 	}
 }
-func HandleGet(store repo.TaskRepo) http.HandlerFunc {
+func HandleGet(store task.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
@@ -100,7 +100,7 @@ func HandleGet(store repo.TaskRepo) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, t)
 	}
 }
-func HandleUpdate(store repo.TaskRepo) http.HandlerFunc {
+func HandleUpdate(store task.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {
@@ -130,7 +130,7 @@ func HandleUpdate(store repo.TaskRepo) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, u)
 	}
 }
-func HandleDelete(store repo.TaskRepo) http.HandlerFunc {
+func HandleDelete(store task.TaskRepo) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil {

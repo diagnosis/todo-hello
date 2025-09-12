@@ -1,4 +1,4 @@
-package repo
+package task
 
 import "github.com/diagnosis/todo-hello/models"
 

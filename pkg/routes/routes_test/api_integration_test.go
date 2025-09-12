@@ -13,7 +13,7 @@ import (
 	"github.com/diagnosis/todo-hello/config"
 	"github.com/diagnosis/todo-hello/db"
 	"github.com/diagnosis/todo-hello/models"
-	"github.com/diagnosis/todo-hello/repo"
+	"github.com/diagnosis/todo-hello/repo/task"
 	"github.com/diagnosis/todo-hello/routes"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	defer pool.Close()
 
 	// build router with PG repo
-	store := repo.NewPGStore(pool)
+	store := task.NewPGStore(pool)
 	router = routes.SetupRoutes(store)
 
 	// run
