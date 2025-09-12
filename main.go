@@ -4,36 +4,84 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
-
-	"github.com/diagnosis/todo-hello/pkg/config"
-	"github.com/diagnosis/todo-hello/pkg/db"
-	"github.com/diagnosis/todo-hello/pkg/repo"
-	"github.com/diagnosis/todo-hello/pkg/repo/task"
-	"github.com/diagnosis/todo-hello/pkg/repo/user"
-	"github.com/diagnosis/todo-hello/pkg/routes"
+	"todo-api/internal/config"
+	"todo-api/internal/database"
+	"todo-api/internal/handler"
+	"todo-api/internal/repository"
+	"todo-api/internal/repository/postgres"
+	"todo-api/internal/router"
+	"todo-api/internal/service"
+	"todo-api/pkg/middleware"
 )
 
 func main() {
-	cfg := config.Load("dev")
-	//store := repo.NewStore()
+	// Load configuration
+	cfg := config.Load()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	pool := db.NewDB(ctx, cfg.DatabaseURL).Pool
-	defer pool.Close()
-	taskStore := task.NewPGStore(pool)
-	userStore := user.NewPGStore(pool)
-	refreshStore := user.NewPGRefreshRepo(pool)
-	appRepo := repo.NewAppRepo(taskStore, userStore, refreshStore)
-	router := routes.SetupRoutes(appRepo)
-	server := http.Server{
-		Addr:    cfg.Addr,
-		Handler: router,
-	}
-	log.Println("starting server on port--", cfg.Addr)
-	err := server.ListenAndServe()
+	// Setup database connection
+	ctx := context.Background()
+	pool, err := database.NewConnection(ctx, cfg.Database.URL)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("Failed to connect to database: %v", err)
 	}
+	defer pool.Close()
+
+	// Initialize repositories
+	repos := repository.Repositories{
+		Task:         postgres.NewTaskRepository(pool),
+		User:         postgres.NewUserRepository(pool),
+		RefreshToken: postgres.NewRefreshTokenRepository(pool),
+	}
+
+	// Initialize services
+	authService := service.NewAuthService(repos.User, repos.RefreshToken, cfg)
+	taskService := service.NewTaskService(repos.Task, repos.User)
+	userService := service.NewUserService(repos.User)
+
+	// Initialize handlers
+	authHandler := handler.NewAuthHandler(authService)
+	taskHandler := handler.NewTaskHandler(taskService)
+	userHandler := handler.NewUserHandler(userService)
+
+	// Initialize middleware
+	authMW := middleware.NewAuthMiddleware(authService)
+
+	// Setup router
+	rt := router.NewRouter(authHandler, taskHandler, userHandler, authMW, cfg)
+	r := rt.Setup()
+
+	// Setup server
+	server := &http.Server{
+		Addr:         cfg.Server.Port,
+		Handler:      r,
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 15 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
+
+	// Graceful shutdown
+	go func() {
+		c := make(chan os.Signal, 1)
+		signal.Notify(c, os.Interrupt, syscall.SIGTERM)
+		<-c
+
+		log.Println("Shutting down server...")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("Error during server shutdown: %v", err)
+		}
+	}()
+
+	log.Printf("Server starting on %s (env: %s)", cfg.Server.Port, cfg.Server.Env)
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("Server failed to start: %v", err)
+	}
+
+	log.Println("Server stopped")
 }
