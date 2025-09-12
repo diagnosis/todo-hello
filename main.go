@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/diagnosis/todo-hello/config"
-	"github.com/diagnosis/todo-hello/db"
-	"github.com/diagnosis/todo-hello/repo"
-	"github.com/diagnosis/todo-hello/routes"
+	"github.com/diagnosis/todo-hello/pkg/config"
+	"github.com/diagnosis/todo-hello/pkg/db"
+	"github.com/diagnosis/todo-hello/pkg/repo"
+	"github.com/diagnosis/todo-hello/pkg/repo/task"
+	"github.com/diagnosis/todo-hello/pkg/repo/user"
+	"github.com/diagnosis/todo-hello/pkg/routes"
 )
 
 func main() {
@@ -20,8 +22,11 @@ func main() {
 	defer cancel()
 	pool := db.NewDB(ctx, cfg.DatabaseURL).Pool
 	defer pool.Close()
-	pgstore := repo.NewPGStore(pool)
-	router := routes.SetupRoutes(pgstore)
+	taskStore := task.NewPGStore(pool)
+	userStore := user.NewPGStore(pool)
+	refreshStore := user.NewPGRefreshRepo(pool)
+	appRepo := repo.NewAppRepo(taskStore, userStore, refreshStore)
+	router := routes.SetupRoutes(appRepo)
 	server := http.Server{
 		Addr:    cfg.Addr,
 		Handler: router,

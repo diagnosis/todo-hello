@@ -10,11 +10,11 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/diagnosis/todo-hello/config"
-	"github.com/diagnosis/todo-hello/db"
-	"github.com/diagnosis/todo-hello/models"
-	"github.com/diagnosis/todo-hello/repo/task"
-	"github.com/diagnosis/todo-hello/routes"
+	"github.com/diagnosis/todo-hello/pkg/config"
+	"github.com/diagnosis/todo-hello/pkg/db"
+	"github.com/diagnosis/todo-hello/pkg/models"
+	"github.com/diagnosis/todo-hello/pkg/repo/task"
+	"github.com/diagnosis/todo-hello/pkg/routes"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

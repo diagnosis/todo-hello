@@ -1,7 +1,7 @@
 DB_DEV=postgres://postgres:postgres@localhost:5432/todo_hello_dev?sslmode=disable
 DB_TEST=postgres://postgres:postgres@localhost:5432/todo_hello_test?sslmode=disable
 
-.PHONY: up down logs migrate-dev migrate-test reset-dev reset-test test
+.PHONY: up down logs migrate-dev migrate-test reset-dev reset-test wipe-dev wipe-test truncate-test test
 
 # start postgres in background
 up:
@@ -17,18 +17,26 @@ logs:
 
 # run migrations
 migrate-dev:
-	goose -dir ./db/migrations postgres "$(DB_DEV)" up
+	goose -dir ./pkg/db/migrations postgres "$(DB_DEV)" up
 
 migrate-test:
-	goose -dir ./db/migrations postgres "$(DB_TEST)" up
+	goose -dir ./pkg/db/migrations postgres "$(DB_TEST)" up
 
-# reset DB (drop all tables and rerun migrations)
+# FULL reset (drops/reapplies migrations)
 reset-dev:
-	goose -dir ./db/migrations postgres "$(DB_DEV)" reset
+	goose -dir ./pkg/db/migrations postgres "$(DB_DEV)" reset
 
 reset-test:
-	goose -dir ./db/migrations postgres "$(DB_TEST)" reset
+	goose -dir ./pkg/db/migrations postgres "$(DB_TEST)" reset
 
+# DATA wipe only (keeps schema + goose_db_version, resets IDs)
+wipe-dev:
+	docker compose exec -T db psql -U postgres -d todo_hello_dev -v ON_ERROR_STOP=1 -f - < db/reset/reset.sql
+
+wipe-test:
+	docker compose exec -T db psql -U postgres -d todo_hello_test -v ON_ERROR_STOP=1 -f - < db/reset.sql
+
+# example single-table truncate for test
 truncate-test:
 	docker compose exec -T db psql -U postgres -d todo_hello_test \
 	  -c "TRUNCATE tasks RESTART IDENTITY CASCADE;"
